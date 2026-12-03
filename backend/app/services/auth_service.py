@@ -1,14 +1,12 @@
 """Registration, login, refresh token rotation and password reset."""
-import secrets
 import hmac
 import logging
+import secrets
 from datetime import timedelta
 from uuid import UUID
 
 from sqlalchemy import desc, select, update
 from sqlalchemy.orm import Session
-from app.models.email_verification import EmailVerification
-from app.services.email_service import send_email
 
 from app.core.config import settings
 from app.core.exceptions import AppError
@@ -22,10 +20,12 @@ from app.core.security import (
     verify_dummy_password,
     verify_password,
 )
+from app.models.email_verification import EmailVerification
 from app.models.password_reset_token import PasswordResetToken
 from app.models.refresh_token import RefreshToken
 from app.models.user import User
 from app.services import activity_service, settings_service
+from app.services.email_service import send_email
 
 logger = logging.getLogger("cloudvault.auth")
 

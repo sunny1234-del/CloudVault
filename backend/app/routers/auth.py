@@ -1,6 +1,8 @@
 """Authentication endpoints: registration, email verification, login and sessions."""
 from typing import Annotated
+
 from fastapi import APIRouter, Depends, Request, Response
+
 from app.core.config import settings
 from app.core.cookies import clear_refresh_cookie, set_refresh_cookie
 from app.core.dependencies import DbSession, client_ip, rate_limit

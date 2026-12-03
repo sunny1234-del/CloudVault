@@ -2,8 +2,14 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
-    BigInteger, Boolean, CheckConstraint, DateTime, Index,
-    String, Uuid, true,
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Index,
+    String,
+    Uuid,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 

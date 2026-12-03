@@ -1,11 +1,11 @@
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
-from app.core.database import SessionLocal
 from app.core.config import settings
+from app.core.database import SessionLocal
 from app.models.email_verification import EmailVerification
 from app.models.user import User
-from tests.conftest import API, make_client, register, _EMAIL_OUTBOX
+from tests.conftest import _EMAIL_OUTBOX, API, make_client, register
 
 
 def test_health(client):
@@ -222,7 +222,7 @@ def test_expired_otp_is_rejected(client):
         )
 
         verification.expires_at = (
-            datetime.now(timezone.utc) - timedelta(minutes=1)
+            datetime.now(UTC) - timedelta(minutes=1)
         )
         db.commit()
 

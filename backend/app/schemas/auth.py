@@ -1,4 +1,5 @@
 from pydantic import BaseModel, EmailStr, Field
+
 from app.schemas.common import FullName, Password
 from app.schemas.user import UserOut
 
