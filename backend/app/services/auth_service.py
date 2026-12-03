@@ -1,4 +1,5 @@
 """Registration, login, refresh token rotation and password reset."""
+
 import hmac
 import logging
 import secrets
@@ -126,9 +127,7 @@ def verify_email_otp(
         "The verification code is invalid or has expired.",
     )
 
-    user = db.scalar(
-        select(User).where(User.email == _normalize_email(email))
-    )
+    user = db.scalar(select(User).where(User.email == _normalize_email(email)))
 
     if user is None or not user.is_active or user.is_verified:
         raise invalid
@@ -219,7 +218,6 @@ def revoke_all_sessions(db: Session, user_id: UUID) -> None:
     )
 
 
-
 def register(
     db: Session,
     *,
@@ -232,9 +230,7 @@ def register(
     """Create an unverified account or resume existing verification."""
     email = _normalize_email(email)
 
-    existing_user = db.scalar(
-        select(User).where(User.email == email)
-    )
+    existing_user = db.scalar(select(User).where(User.email == email))
 
     if existing_user is not None:
         if (
@@ -280,6 +276,7 @@ def register(
     start_email_verification(db, user)
     db.refresh(user)
     return user
+
 
 def login(
     db: Session, *, email: str, password: str, user_agent: str | None, ip_address: str | None

@@ -1,4 +1,5 @@
 """Authentication endpoints: registration, email verification, login and sessions."""
+
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -44,9 +45,7 @@ def _token_response(user: User, access_token: str) -> TokenResponse:
 
 
 @router.post("/register", response_model=Message, status_code=201)
-def register(
-    body: RegisterRequest, request: Request, db: DbSession, _: RegisterLimit
-) -> Message:
+def register(body: RegisterRequest, request: Request, db: DbSession, _: RegisterLimit) -> Message:
     auth_service.register(
         db,
         full_name=body.full_name,
@@ -80,13 +79,9 @@ def verify_email(
 
 
 @router.post("/resend-verification", response_model=Message)
-def resend_verification(
-    body: ResendVerificationRequest, db: DbSession, _: ResendLimit
-) -> Message:
+def resend_verification(body: ResendVerificationRequest, db: DbSession, _: ResendLimit) -> Message:
     auth_service.resend_email_verification(db, email=body.email)
-    return Message(
-        message="If this account requires verification, a new code has been sent."
-    )
+    return Message(message="If this account requires verification, a new code has been sent.")
 
 
 @router.post("/login", response_model=TokenResponse)

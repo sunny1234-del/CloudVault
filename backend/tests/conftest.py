@@ -112,11 +112,7 @@ def register(client: TestClient, email: str, name: str = "Test User") -> dict:
     )
     assert verification_response.status_code == 200, verification_response.text
 
-    return {
-        "Authorization": (
-            f"Bearer {verification_response.json()['access_token']}"
-        )
-    }
+    return {"Authorization": (f"Bearer {verification_response.json()['access_token']}")}
 
 
 @pytest.fixture

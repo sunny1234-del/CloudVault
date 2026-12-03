@@ -215,15 +215,9 @@ def test_expired_otp_is_rejected(client):
     with SessionLocal() as db:
         user = db.query(User).filter_by(email=email).one()
 
-        verification = (
-            db.query(EmailVerification)
-            .filter_by(user_id=user.id)
-            .one()
-        )
+        verification = db.query(EmailVerification).filter_by(user_id=user.id).one()
 
-        verification.expires_at = (
-            datetime.now(UTC) - timedelta(minutes=1)
-        )
+        verification.expires_at = datetime.now(UTC) - timedelta(minutes=1)
         db.commit()
 
     response = client.post(
