@@ -21,6 +21,7 @@ class AdminStats(BaseModel):
 
 
 class AdminUserOut(UserOut):
+    is_verified: bool
     file_count: int
 
 

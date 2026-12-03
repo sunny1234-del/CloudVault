@@ -1,61 +1,91 @@
-import { useCallback, useEffect, useState } from 'react'
-import { HardDrive, Search, Shield, User, UserCheck, Users, UserX } from 'lucide-react'
-import ActionMenu from '../../components/ui/ActionMenu'
-import Button from '../../components/ui/Button'
-import ConfirmDialog from '../../components/ui/ConfirmDialog'
-import { Alert, Badge, EmptyState, ErrorState, PageHeader, ProgressBar } from '../../components/ui/Feedback'
-import Input from '../../components/ui/Input'
-import Modal from '../../components/ui/Modal'
-import { SectionLoader } from '../../components/ui/Spinner'
-import useAuth from '../../hooks/useAuth'
-import useDebounce from '../../hooks/useDebounce'
-import usePageTitle from '../../hooks/usePageTitle'
-import useToast from '../../hooks/useToast'
-import * as adminService from '../../services/adminService'
-import { formatBytes, formatDate, getErrorMessage, initials, percent } from '../../utils/format'
+import { useCallback, useEffect, useState } from "react";
+import {
+  HardDrive,
+  Search,
+  Shield,
+  User,
+  UserCheck,
+  Users,
+  UserX,
+} from "lucide-react";
+import ActionMenu from "../../components/ui/ActionMenu";
+import Button from "../../components/ui/Button";
+import ConfirmDialog from "../../components/ui/ConfirmDialog";
+import {
+  Alert,
+  Badge,
+  EmptyState,
+  ErrorState,
+  PageHeader,
+  ProgressBar,
+} from "../../components/ui/Feedback";
+import Input from "../../components/ui/Input";
+import Modal from "../../components/ui/Modal";
+import { SectionLoader } from "../../components/ui/Spinner";
+import useAuth from "../../hooks/useAuth";
+import useDebounce from "../../hooks/useDebounce";
+import usePageTitle from "../../hooks/usePageTitle";
+import useToast from "../../hooks/useToast";
+import * as adminService from "../../services/adminService";
+import {
+  formatBytes,
+  formatDate,
+  getErrorMessage,
+  initials,
+  percent,
+} from "../../utils/format";
 
-const MB = 1024 * 1024
-const PAGE_SIZE = 10
-const GRID = 'lg:grid-cols-[minmax(0,1.6fr)_90px_110px_minmax(0,1fr)_70px_110px_40px]'
+const MB = 1024 * 1024;
+const PAGE_SIZE = 10;
+const GRID =
+  "lg:grid-cols-[minmax(0,1.6fr)_90px_110px_minmax(0,1fr)_70px_110px_40px]";
 
 function QuotaModal({ user, onClose, onSaved }) {
-  const [value, setValue] = useState('')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [value, setValue] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (user) {
-      setValue(String(Math.round(user.storage_quota_bytes / MB)))
-      setError('')
+      setValue(String(Math.round(user.storage_quota_bytes / MB)));
+      setError("");
     }
-  }, [user])
+  }, [user]);
 
   async function handleSubmit(event) {
-    event.preventDefault()
-    const quota = Number(value)
+    event.preventDefault();
+    const quota = Number(value);
     if (!Number.isInteger(quota) || quota < 0) {
-      setError('Enter a whole number of megabytes, 0 or more.')
-      return
+      setError("Enter a whole number of megabytes, 0 or more.");
+      return;
     }
-    setBusy(true)
-    setError('')
+    setBusy(true);
+    setError("");
     try {
-      await adminService.updateUser(user.id, { storage_quota_mb: quota })
-      onSaved(`Storage quota for ${user.email} set to ${formatBytes(quota * MB)}.`)
-      onClose()
+      await adminService.updateUser(user.id, { storage_quota_mb: quota });
+      onSaved(
+        `Storage quota for ${user.email} set to ${formatBytes(quota * MB)}.`,
+      );
+      onClose();
     } catch (err) {
-      setError(getErrorMessage(err))
+      setError(getErrorMessage(err));
     } finally {
-      setBusy(false)
+      setBusy(false);
     }
   }
 
   return (
-    <Modal open={Boolean(user)} onClose={onClose} title="Change storage quota" size="sm">
+    <Modal
+      open={Boolean(user)}
+      onClose={onClose}
+      title="Change storage quota"
+      size="sm"
+    >
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         {error && <Alert>{error}</Alert>}
         <p className="text-sm leading-6 text-slate-700">
-          {user?.full_name} currently uses {formatBytes(user?.storage_used_bytes || 0)}.
+          {user?.full_name} currently uses{" "}
+          {formatBytes(user?.storage_used_bytes || 0)}.
         </p>
         <Input
           label="Quota in megabytes (MB)"
@@ -77,27 +107,27 @@ function QuotaModal({ user, onClose, onSaved }) {
         </div>
       </form>
     </Modal>
-  )
+  );
 }
 
 export default function AdminUsers() {
-  usePageTitle('User Management')
-  const toast = useToast()
-  const { user: currentUser } = useAuth()
-  const [search, setSearch] = useState('')
-  const [status, setStatus] = useState('')
-  const [role, setRole] = useState('')
-  const [page, setPage] = useState(1)
-  const [data, setData] = useState(null)
-  const [error, setError] = useState('')
-  const [quotaUser, setQuotaUser] = useState(null)
+  usePageTitle("User Management");
+  const toast = useToast();
+  const { user: currentUser } = useAuth();
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [role, setRole] = useState("");
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  const [quotaUser, setQuotaUser] = useState(null);
   // confirm: { user, changes, title, message, label, danger, success }
-  const [confirm, setConfirm] = useState(null)
+  const [confirm, setConfirm] = useState(null);
 
-  const debouncedSearch = useDebounce(search.trim())
+  const debouncedSearch = useDebounce(search.trim());
 
   const load = useCallback(async () => {
-    setError('')
+    setError("");
     try {
       setData(
         await adminService.getUsers({
@@ -107,36 +137,40 @@ export default function AdminUsers() {
           page,
           page_size: PAGE_SIZE,
         }),
-      )
+      );
     } catch (err) {
-      setError(getErrorMessage(err, 'Users could not be loaded.'))
+      setError(getErrorMessage(err, "Users could not be loaded."));
     }
-  }, [debouncedSearch, status, role, page])
+  }, [debouncedSearch, status, role, page]);
 
   useEffect(() => {
-    load()
-  }, [load])
+    load();
+  }, [load]);
 
   useEffect(() => {
-    setPage(1)
-  }, [debouncedSearch, status, role])
+    setPage(1);
+  }, [debouncedSearch, status, role]);
 
   async function applyConfirmed() {
     try {
-      await adminService.updateUser(confirm.user.id, confirm.changes)
-      toast.success(confirm.success)
+      await adminService.updateUser(confirm.user.id, confirm.changes);
+      toast.success(confirm.success);
     } catch (err) {
-      toast.error(getErrorMessage(err))
+      toast.error(getErrorMessage(err));
     }
-    await load()
+    await load();
   }
 
   function menuFor(user) {
-    const isSelf = user.id === currentUser.id
+    const isSelf = user.id === currentUser.id;
     return [
-      { label: 'Change storage quota', icon: HardDrive, onClick: () => setQuotaUser(user) },
       {
-        label: 'Deactivate account',
+        label: "Change storage quota",
+        icon: HardDrive,
+        onClick: () => setQuotaUser(user),
+      },
+      {
+        label: "Deactivate account",
         icon: UserX,
         danger: true,
         hidden: isSelf || !user.is_active,
@@ -144,60 +178,60 @@ export default function AdminUsers() {
           setConfirm({
             user,
             changes: { is_active: false },
-            title: 'Deactivate this account?',
+            title: "Deactivate this account?",
             message: `${user.email} is logged out immediately and cannot log in until reactivated. Their files are kept.`,
-            label: 'Deactivate',
+            label: "Deactivate",
             danger: true,
             success: `${user.email} was deactivated.`,
           }),
       },
       {
-        label: 'Activate account',
+        label: "Activate account",
         icon: UserCheck,
         hidden: isSelf || user.is_active,
         onClick: () =>
           setConfirm({
             user,
             changes: { is_active: true },
-            title: 'Activate this account?',
+            title: "Activate this account?",
             message: `${user.email} will be able to log in again.`,
-            label: 'Activate',
+            label: "Activate",
             success: `${user.email} was activated.`,
           }),
       },
       {
-        label: 'Make admin',
+        label: "Make admin",
         icon: Shield,
-        hidden: isSelf || user.role === 'admin',
+        hidden: isSelf || user.role === "admin",
         onClick: () =>
           setConfirm({
             user,
-            changes: { role: 'admin' },
-            title: 'Give admin access?',
+            changes: { role: "admin" },
+            title: "Give admin access?",
             message: `${user.email} will be able to manage all users, quotas and upload settings.`,
-            label: 'Make admin',
+            label: "Make admin",
             success: `${user.email} is now an admin.`,
           }),
       },
       {
-        label: 'Remove admin access',
+        label: "Remove admin access",
         icon: User,
-        hidden: isSelf || user.role !== 'admin',
+        hidden: isSelf || user.role !== "admin",
         onClick: () =>
           setConfirm({
             user,
-            changes: { role: 'user' },
-            title: 'Remove admin access?',
+            changes: { role: "user" },
+            title: "Remove admin access?",
             message: `${user.email} becomes a normal user.`,
-            label: 'Remove admin access',
+            label: "Remove admin access",
             danger: true,
             success: `${user.email} is now a normal user.`,
           }),
       },
-    ]
+    ];
   }
 
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1
+  const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
 
   return (
     <>
@@ -251,7 +285,11 @@ export default function AdminUsers() {
         <SectionLoader label="Loading users" />
       ) : data.items.length === 0 ? (
         <div className="card">
-          <EmptyState icon={Users} title="No users match" message="Change the search or the filters." />
+          <EmptyState
+            icon={Users}
+            title="No users match"
+            message="Change the search or the filters."
+          />
         </div>
       ) : (
         <div className="card">
@@ -269,7 +307,10 @@ export default function AdminUsers() {
           </div>
           <ul className="divide-y divide-slate-100">
             {data.items.map((user) => {
-              const used = percent(user.storage_used_bytes, user.storage_quota_bytes)
+              const used = percent(
+                user.storage_used_bytes,
+                user.storage_quota_bytes,
+              );
               return (
                 <li
                   key={user.id}
@@ -282,35 +323,55 @@ export default function AdminUsers() {
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium text-slate-900">
                         {user.full_name}
-                        {user.id === currentUser.id && <span className="text-slate-500"> (you)</span>}
+                        {user.id === currentUser.id && (
+                          <span className="text-slate-500"> (you)</span>
+                        )}
                       </p>
-                      <p className="truncate text-xs text-slate-600">{user.email}</p>
+                      <p className="truncate text-xs text-slate-600">
+                        {user.email}
+                      </p>
                     </div>
                   </div>
 
                   <div className="flex justify-end lg:hidden">
-                    <ActionMenu items={menuFor(user)} label={`Actions for ${user.email}`} />
+                    <ActionMenu
+                      items={menuFor(user)}
+                      label={`Actions for ${user.email}`}
+                    />
                   </div>
 
                   <div className="col-span-2 flex flex-wrap items-center gap-2 lg:contents">
                     <span>
-                      <Badge tone={user.role === 'admin' ? 'navy' : 'neutral'}>
-                        {user.role === 'admin' ? 'Admin' : 'User'}
+                      <Badge tone={user.role === "admin" ? "navy" : "neutral"}>
+                        {user.role === "admin" ? "Admin" : "User"}
                       </Badge>
                     </span>
                     <span>
-                      <Badge tone={user.is_active ? 'green' : 'red'}>
-                        {user.is_active ? 'Active' : 'Deactivated'}
+                      <Badge
+                        tone={
+                          !user.is_active
+                            ? "red"
+                            : !user.is_verified
+                              ? "neutral"
+                              : "green"
+                        }
+                      >
+                        {!user.is_active
+                          ? "Deactivated"
+                          : !user.is_verified
+                            ? "Pending Verification"
+                            : "Active"}
                       </Badge>
                     </span>
                     <div className="min-w-[140px] flex-1 lg:min-w-0">
                       <p className="text-xs text-slate-700">
-                        {formatBytes(user.storage_used_bytes)} of {formatBytes(user.storage_quota_bytes)}
+                        {formatBytes(user.storage_used_bytes)} of{" "}
+                        {formatBytes(user.storage_quota_bytes)}
                       </p>
                       <ProgressBar
                         className="mt-1"
                         value={used}
-                        tone={used >= 90 ? 'red' : 'blue'}
+                        tone={used >= 90 ? "red" : "blue"}
                         label={`Storage used by ${user.email}`}
                       />
                     </div>
@@ -318,25 +379,41 @@ export default function AdminUsers() {
                       {user.file_count}
                       <span className="lg:hidden"> files</span>
                     </span>
-                    <span className="text-sm text-slate-600">{formatDate(user.created_at)}</span>
+                    <span className="text-sm text-slate-600">
+                      {formatDate(user.created_at)}
+                    </span>
                   </div>
 
                   <div className="hidden justify-end lg:flex">
-                    <ActionMenu items={menuFor(user)} label={`Actions for ${user.email}`} />
+                    <ActionMenu
+                      items={menuFor(user)}
+                      label={`Actions for ${user.email}`}
+                    />
                   </div>
                 </li>
-              )
+              );
             })}
           </ul>
           <div className="flex items-center justify-between gap-3 border-t border-slate-200 px-4 py-3">
             <p className="text-sm text-slate-600">
-              {data.total} {data.total === 1 ? 'user' : 'users'} · Page {page} of {totalPages}
+              {data.total} {data.total === 1 ? "user" : "users"} · Page {page}{" "}
+              of {totalPages}
             </p>
             <div className="flex gap-2">
-              <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={page <= 1}
+                onClick={() => setPage(page - 1)}
+              >
                 Previous
               </Button>
-              <Button variant="secondary" size="sm" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={page >= totalPages}
+                onClick={() => setPage(page + 1)}
+              >
                 Next
               </Button>
             </div>
@@ -348,8 +425,8 @@ export default function AdminUsers() {
         user={quotaUser}
         onClose={() => setQuotaUser(null)}
         onSaved={(message) => {
-          toast.success(message)
-          load()
+          toast.success(message);
+          load();
         }}
       />
 
@@ -357,11 +434,11 @@ export default function AdminUsers() {
         open={Boolean(confirm)}
         onClose={() => setConfirm(null)}
         onConfirm={applyConfirmed}
-        title={confirm?.title || ''}
-        message={confirm?.message || ''}
-        confirmLabel={confirm?.label || 'Confirm'}
+        title={confirm?.title || ""}
+        message={confirm?.message || ""}
+        confirmLabel={confirm?.label || "Confirm"}
         danger={Boolean(confirm?.danger)}
       />
     </>
-  )
+  );
 }

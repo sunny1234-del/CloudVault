@@ -8,6 +8,7 @@ Run from the ``backend`` folder:  pytest
 """
 
 import os
+import re
 import shutil
 import tempfile
 from collections.abc import Iterator
@@ -38,6 +39,17 @@ import app.models  # noqa: E402, F401
 from app.core.database import Base, SessionLocal, engine  # noqa: E402
 from app.main import app as fastapi_app  # noqa: E402
 from app.models.user import User  # noqa: E402
+from app.services import auth_service  # noqa: E402
+
+# Capture verification emails during tests instead of sending real emails.
+_EMAIL_OUTBOX: dict[str, str] = {}
+
+
+def _capture_test_email(*, recipient: str, subject: str, body: str) -> None:
+    _EMAIL_OUTBOX[recipient.lower()] = body
+
+
+auth_service.send_email = _capture_test_email
 
 API = "/api/v1"
 
@@ -70,13 +82,41 @@ def client() -> TestClient:
 
 
 def register(client: TestClient, email: str, name: str = "Test User") -> dict:
-    """Register a user and return headers that authenticate as them."""
+    """Register and verify a user, then return authenticated headers."""
+
+    normalized_email = email.strip().lower()
+
     response = client.post(
         f"{API}/auth/register",
-        json={"full_name": name, "email": email, "password": "Password123"},
+        json={
+            "full_name": name,
+            "email": normalized_email,
+            "password": "Password123",
+        },
     )
     assert response.status_code == 201, response.text
-    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+    # Retrieve the OTP from the captured test email.
+    email_body = _EMAIL_OUTBOX.pop(normalized_email, None)
+    assert email_body is not None, "Verification email was not generated."
+
+    match = re.search(r"verification code is: (\d{6})", email_body)
+    assert match is not None, "Six-digit OTP was not found in the email."
+
+    otp = match.group(1)
+
+    # Verify the account and obtain its access token.
+    verification_response = client.post(
+        f"{API}/auth/verify-email",
+        json={"email": normalized_email, "otp": otp},
+    )
+    assert verification_response.status_code == 200, verification_response.text
+
+    return {
+        "Authorization": (
+            f"Bearer {verification_response.json()['access_token']}"
+        )
+    }
 
 
 @pytest.fixture

@@ -39,7 +39,11 @@ def get_stats(db: Session) -> AdminStats:
 
 
 def _to_admin_user(user: User, file_count: int) -> AdminUserOut:
-    return AdminUserOut(**UserOut.model_validate(user).model_dump(), file_count=file_count)
+    return AdminUserOut(
+        **UserOut.model_validate(user).model_dump(),
+        is_verified=user.is_verified,
+        file_count=file_count,
+    )
 
 
 def list_users(

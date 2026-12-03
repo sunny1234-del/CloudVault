@@ -40,11 +40,19 @@ export function AuthProvider({ children }) {
   }, [])
 
   const register = useCallback(async (fullName, email, password) => {
-    const data = await authService.register({ full_name: fullName, email, password })
-    setAccessToken(data.access_token)
-    setUser(data.user)
-    return data.user
+  return authService.register({
+    full_name: fullName,
+    email,
+    password,
+  })
   }, [])
+
+  const verifyEmail = useCallback(async (email, otp) => {
+  const data = await authService.verifyEmail(email, otp)
+  setAccessToken(data.access_token)
+  setUser(data.user)
+  return data.user
+}, [])
 
   const logout = useCallback(async () => {
     try {
@@ -76,8 +84,9 @@ export function AuthProvider({ children }) {
       logout,
       refreshUser,
       setUser,
+      verifyEmail,
     }),
-    [user, loading, login, register, logout, refreshUser],
+    [user, loading, login, register, verifyEmail, logout, refreshUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

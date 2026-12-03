@@ -1,9 +1,6 @@
-"""Authentication endpoints: register, login, refresh, logout, password reset."""
-
+"""Authentication endpoints: registration, email verification, login and sessions."""
 from typing import Annotated
-
 from fastapi import APIRouter, Depends, Request, Response
-
 from app.core.config import settings
 from app.core.cookies import clear_refresh_cookie, set_refresh_cookie
 from app.core.dependencies import DbSession, client_ip, rate_limit
@@ -12,8 +9,10 @@ from app.schemas.auth import (
     ForgotPasswordRequest,
     LoginRequest,
     RegisterRequest,
+    ResendVerificationRequest,
     ResetPasswordRequest,
     TokenResponse,
+    VerifyEmailRequest,
 )
 from app.schemas.common import Message
 from app.schemas.user import UserOut
@@ -26,6 +25,12 @@ RegisterLimit = Annotated[
     None, Depends(rate_limit("register", max_requests=10, window_seconds=3600))
 ]
 ResetLimit = Annotated[None, Depends(rate_limit("reset", max_requests=5, window_seconds=900))]
+VerifyLimit = Annotated[
+    None, Depends(rate_limit("verify_email", max_requests=10, window_seconds=900))
+]
+ResendLimit = Annotated[
+    None, Depends(rate_limit("resend_verification", max_requests=5, window_seconds=900))
+]
 
 
 def _token_response(user: User, access_token: str) -> TokenResponse:
@@ -36,11 +41,11 @@ def _token_response(user: User, access_token: str) -> TokenResponse:
     )
 
 
-@router.post("/register", response_model=TokenResponse, status_code=201)
+@router.post("/register", response_model=Message, status_code=201)
 def register(
-    body: RegisterRequest, request: Request, response: Response, db: DbSession, _: RegisterLimit
-) -> TokenResponse:
-    user, access_token, refresh_token = auth_service.register(
+    body: RegisterRequest, request: Request, db: DbSession, _: RegisterLimit
+) -> Message:
+    auth_service.register(
         db,
         full_name=body.full_name,
         email=body.email,
@@ -48,8 +53,38 @@ def register(
         user_agent=request.headers.get("user-agent"),
         ip_address=client_ip(request),
     )
+    return Message(
+        message="Account created. Please check your email for the six-digit verification code."
+    )
+
+
+@router.post("/verify-email", response_model=TokenResponse)
+def verify_email(
+    body: VerifyEmailRequest,
+    request: Request,
+    response: Response,
+    db: DbSession,
+    _: VerifyLimit,
+) -> TokenResponse:
+    user, access_token, refresh_token = auth_service.verify_email_otp(
+        db,
+        email=body.email,
+        otp=body.otp,
+        user_agent=request.headers.get("user-agent"),
+        ip_address=client_ip(request),
+    )
     set_refresh_cookie(response, refresh_token)
     return _token_response(user, access_token)
+
+
+@router.post("/resend-verification", response_model=Message)
+def resend_verification(
+    body: ResendVerificationRequest, db: DbSession, _: ResendLimit
+) -> Message:
+    auth_service.resend_email_verification(db, email=body.email)
+    return Message(
+        message="If this account requires verification, a new code has been sent."
+    )
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -95,7 +130,6 @@ def forgot_password(
     body: ForgotPasswordRequest, request: Request, db: DbSession, _: ResetLimit
 ) -> Message:
     auth_service.request_password_reset(db, email=body.email, ip_address=client_ip(request))
-    # Same answer whether or not the email exists.
     return Message(message="If an account exists for this email, a reset link has been sent.")
 
 

@@ -1,11 +1,14 @@
 """Registration, login, refresh token rotation and password reset."""
-
+import secrets
+import hmac
 import logging
 from datetime import timedelta
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import desc, select, update
 from sqlalchemy.orm import Session
+from app.models.email_verification import EmailVerification
+from app.services.email_service import send_email
 
 from app.core.config import settings
 from app.core.exceptions import AppError
@@ -29,6 +32,159 @@ logger = logging.getLogger("cloudvault.auth")
 # If a just-rotated token is seen again within this window we treat it as a
 # harmless race (two browser tabs refreshing together), not as theft.
 REUSE_GRACE_SECONDS = 10
+
+
+def _hash_email_otp(otp: str) -> str:
+    """Hash an email OTP using HMAC-SHA256 and the application secret."""
+    return hmac.new(
+        settings.JWT_SECRET_KEY.encode("utf-8"),
+        otp.encode("utf-8"),
+        digestmod="sha256",
+    ).hexdigest()
+
+
+def _send_verification_otp(db: Session, user: User) -> None:
+    """Create and send a fresh six-digit email verification OTP."""
+    otp = f"{secrets.randbelow(1_000_000):06d}"
+
+    # Invalidate every previously issued OTP for this user.
+    db.query(EmailVerification).filter(
+        EmailVerification.user_id == user.id,
+        EmailVerification.used_at.is_(None),
+    ).update({"used_at": utcnow()}, synchronize_session=False)
+
+    verification = EmailVerification(
+        user_id=user.id,
+        otp_hash=_hash_email_otp(otp),
+        expires_at=utcnow() + timedelta(minutes=settings.EMAIL_OTP_EXPIRE_MINUTES),
+        attempts=0,
+    )
+    db.add(verification)
+
+    try:
+        send_email(
+            recipient=user.email,
+            subject="Verify your CloudVault email",
+            body=(
+                f"Hello {user.full_name},\n\n"
+                f"Your CloudVault verification code is: {otp}\n\n"
+                f"This code expires in {settings.EMAIL_OTP_EXPIRE_MINUTES} minutes.\n"
+                "If you did not request this account, you can ignore this email."
+            ),
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+
+def start_email_verification(db: Session, user: User) -> None:
+    """Send the first verification OTP for a newly registered account."""
+    _send_verification_otp(db, user)
+
+
+def resend_email_verification(db: Session, *, email: str) -> None:
+    """Resend an OTP while enforcing the cooldown."""
+    normalized_email = _normalize_email(email)
+    user = db.scalar(select(User).where(User.email == normalized_email))
+
+    # Generic response prevents account enumeration.
+    if user is None or not user.is_active or user.is_verified:
+        return
+
+    latest = db.scalar(
+        select(EmailVerification)
+        .where(EmailVerification.user_id == user.id)
+        .order_by(desc(EmailVerification.created_at))
+    )
+
+    if latest is not None:
+        elapsed = (utcnow() - latest.created_at).total_seconds()
+        if elapsed < settings.EMAIL_OTP_RESEND_COOLDOWN_SECONDS:
+            remaining = int(settings.EMAIL_OTP_RESEND_COOLDOWN_SECONDS - elapsed)
+            raise AppError(
+                429,
+                "OTP_RESEND_COOLDOWN",
+                f"Please wait {remaining} seconds before requesting another code.",
+            )
+
+    _send_verification_otp(db, user)
+
+
+def verify_email_otp(
+    db: Session,
+    *,
+    email: str,
+    otp: str,
+    user_agent: str | None,
+    ip_address: str | None,
+) -> tuple[User, str, str]:
+    """Verify the email OTP and create the user's first authenticated session."""
+    invalid = AppError(
+        400,
+        "INVALID_OR_EXPIRED_OTP",
+        "The verification code is invalid or has expired.",
+    )
+
+    user = db.scalar(
+        select(User).where(User.email == _normalize_email(email))
+    )
+
+    if user is None or not user.is_active or user.is_verified:
+        raise invalid
+
+    verification = db.scalar(
+        select(EmailVerification)
+        .where(
+            EmailVerification.user_id == user.id,
+            EmailVerification.used_at.is_(None),
+        )
+        .order_by(desc(EmailVerification.created_at))
+    )
+
+    if verification is None:
+        raise invalid
+
+    now = utcnow()
+
+    if verification.expires_at <= now:
+        verification.used_at = now
+        db.commit()
+        raise invalid
+
+    if verification.attempts >= settings.EMAIL_OTP_MAX_ATTEMPTS:
+        verification.used_at = now
+        db.commit()
+        raise invalid
+
+    verification.attempts += 1
+
+    if not hmac.compare_digest(
+        verification.otp_hash,
+        _hash_email_otp(otp),
+    ):
+        if verification.attempts >= settings.EMAIL_OTP_MAX_ATTEMPTS:
+            verification.used_at = now
+        db.commit()
+        raise invalid
+
+    verification.used_at = now
+    user.is_verified = True
+    user.last_login_at = now
+
+    refresh_token = _issue_refresh_token(db, user, user_agent, ip_address)
+
+    activity_service.log(
+        db,
+        user_id=user.id,
+        action="user.email_verified",
+        ip_address=ip_address,
+    )
+
+    db.commit()
+    db.refresh(user)
+
+    return user, create_access_token(str(user.id), user.role), refresh_token
 
 
 def _invalid_session() -> AppError:
@@ -63,6 +219,7 @@ def revoke_all_sessions(db: Session, user_id: UUID) -> None:
     )
 
 
+
 def register(
     db: Session,
     *,
@@ -71,34 +228,58 @@ def register(
     password: str,
     user_agent: str | None,
     ip_address: str | None,
-) -> tuple[User, str, str]:
-    """Create the account and log the user in. Returns (user, access_token, refresh_token)."""
+) -> User:
+    """Create an unverified account or resume existing verification."""
     email = _normalize_email(email)
-    if db.scalar(select(User.id).where(User.email == email)) is not None:
-        raise AppError(409, "EMAIL_TAKEN", "An account with this email already exists.")
+
+    existing_user = db.scalar(
+        select(User).where(User.email == email)
+    )
+
+    if existing_user is not None:
+        if (
+            existing_user.is_active
+            and not existing_user.is_verified
+            and verify_password(password, existing_user.password_hash)
+        ):
+            resend_email_verification(db, email=email)
+            return existing_user
+
+        raise AppError(
+            409,
+            "EMAIL_TAKEN",
+            "An account with this email already exists.",
+        )
 
     config = settings_service.get_effective(db)
+
     user = User(
         email=email,
         full_name=full_name,
         password_hash=hash_password(password),
         role="user",
         is_active=True,
+        is_verified=False,
         storage_quota_bytes=config.default_quota_bytes,
         storage_used_bytes=0,
-        last_login_at=utcnow(),
+        last_login_at=None,
     )
+
     db.add(user)
     db.flush()
-    refresh_token = _issue_refresh_token(db, user, user_agent, ip_address)
-    activity_service.log(
-        db, user_id=user.id, action="user.register", resource_type="user",
-        resource_id=user.id, ip_address=ip_address,
-    )  # fmt: skip
-    db.commit()
-    db.refresh(user)
-    return user, create_access_token(str(user.id), user.role), refresh_token
 
+    activity_service.log(
+        db,
+        user_id=user.id,
+        action="user.register",
+        resource_type="user",
+        resource_id=user.id,
+        ip_address=ip_address,
+    )
+
+    start_email_verification(db, user)
+    db.refresh(user)
+    return user
 
 def login(
     db: Session, *, email: str, password: str, user_agent: str | None, ip_address: str | None
@@ -123,6 +304,13 @@ def login(
 
     if not user.is_active:
         raise AppError(403, "ACCOUNT_DISABLED", "This account has been deactivated.")
+
+    if not user.is_verified:
+        raise AppError(
+            403,
+            "EMAIL_NOT_VERIFIED",
+            "Please verify your email address before logging in.",
+        )
 
     if password_needs_rehash(user.password_hash):
         user.password_hash = hash_password(password)
