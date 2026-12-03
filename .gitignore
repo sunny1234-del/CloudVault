@@ -1,0 +1,42 @@
+# ---- Secrets and local config ----
+.env
+.env.*
+!.env.example
+!.env.docker.example
+*.pem
+*.key
+
+# ---- Python ----
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ---- Local file storage (uploaded files) ----
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# ---- Node / frontend ----
+node_modules/
+frontend/dist/
+npm-debug.log*
+
+# ---- Terraform ----
+.terraform/
+*.tfstate
+*.tfstate.backup
+terraform.tfvars
+.terraform.lock.hcl
+
+# ---- Editor and OS ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# ---- Logs ----
+*.log

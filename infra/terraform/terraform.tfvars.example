@@ -1,0 +1,7 @@
+# Copy to "terraform.tfvars" (ignored by Git) and adjust.
+# Do NOT put the database password in this file. Set it in your terminal:
+#   export TF_VAR_db_password='a-strong-password'      (macOS / Linux)
+#   $env:TF_VAR_db_password = 'a-strong-password'      (Windows PowerShell)
+
+aws_region = "ap-south-1"
+app_origin = "https://vault.example.com"

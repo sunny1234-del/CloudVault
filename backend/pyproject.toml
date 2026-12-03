@@ -1,0 +1,23 @@
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = [
+    "B008",  # FastAPI uses function calls (Query, Depends) in argument defaults
+    "S101",  # assert is fine in tests
+    "S105",  # false positives on words like "token" and "bearer"
+    "S106",
+    "E501",  # line length is handled by the formatter
+    "UP046", # keep the classic Generic[T] style for Pydantic models
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning"]

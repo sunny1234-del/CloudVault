@@ -1,0 +1,53 @@
+# Run the whole application locally with one command:
+#
+#   1. Copy ".env.docker.example" to ".env" (in this folder) and set the two values.
+#   2. docker compose up --build
+#   3. Open http://localhost:8080
+#
+# Three containers start: PostgreSQL, the FastAPI backend and Nginx with the React app.
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: cloudvault_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the .env file}
+      POSTGRES_DB: cloudvault_db
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cloudvault_user -d cloudvault_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql+psycopg://cloudvault_user:${POSTGRES_PASSWORD}@db:5432/cloudvault_db
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in the .env file}
+      CORS_ORIGINS: http://localhost:${HTTP_PORT:-8080}
+      FRONTEND_URL: http://localhost:${HTTP_PORT:-8080}
+      COOKIE_SECURE: "false"
+      STORAGE_BACKEND: local
+      LOCAL_STORAGE_PATH: /data/uploads
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  uploads:
