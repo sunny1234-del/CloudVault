@@ -30,7 +30,7 @@ os.environ["LOCAL_STORAGE_PATH"] = _storage_dir
 os.environ["COOKIE_SECURE"] = "false"
 os.environ["MAX_UPLOAD_SIZE_MB"] = "5"
 os.environ["DEFAULT_USER_QUOTA_MB"] = "10"
-os.environ.setdefault("JWT_SECRET_KEY", "test-secret-key-that-is-long-enough-for-hs256")
+os.environ["JWT_SECRET_KEY"] = "test-only-secret-key-never-use-in-production"
 
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
