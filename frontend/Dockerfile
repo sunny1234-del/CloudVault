@@ -2,9 +2,8 @@
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package*.json ./
-# After your first local "npm install", commit package-lock.json and change
-# this line to "npm ci" for faster, fully repeatable builds.
-RUN npm install
+# package-lock.json is committed so CI and Docker use the same dependency tree.
+RUN npm ci
 COPY . .
 RUN npm run build
 

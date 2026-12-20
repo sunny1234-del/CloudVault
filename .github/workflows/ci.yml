@@ -1,10 +1,17 @@
 name: CI
 
-# Runs on every pull request and on every push to main.
+# Validate changes on both common default-branch names and every pull request.
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudvault-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   backend:
@@ -72,9 +79,8 @@ jobs:
         with:
           node-version: 22
 
-      # Change to "npm ci" once package-lock.json is committed.
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Build
         run: npm run build
